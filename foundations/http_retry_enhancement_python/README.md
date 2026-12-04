@@ -189,7 +189,6 @@ from dataclasses import dataclass
 from openai import APIStatusError, AsyncOpenAI
 from openai.types.responses import Response
 from temporalio import activity
-
 from util.translate_http_errors import http_response_to_application_error
 
 
@@ -199,6 +198,7 @@ class OpenAIResponsesRequest:
     model: str
     instructions: str
     input: str
+
 
 @activity.defn
 async def create(request: OpenAIResponsesRequest) -> Response:
@@ -215,6 +215,8 @@ async def create(request: OpenAIResponsesRequest) -> Response:
         return resp
     except APIStatusError as e:
         raise http_response_to_application_error(e.response) from e
+    finally:
+        await client.close()
 ```
 <!--SNIPEND-->
 
