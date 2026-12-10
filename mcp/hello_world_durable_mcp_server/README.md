@@ -12,16 +12,16 @@ MCP tools are "actions" that the MCP server can perform. Within a given MCP tool
 - Call the National Weather Service API again to retrieve the forecast for that region
 - Format and return the response to the user
 
-In this one tool alone, we are taking several steps to complete a given action. We implement these steps in a Temporal Workflow, which provides durability. This means that whenever your MCP tool is called, it kicks off the Temporal Workflow, and every step (API call, function) is executed reliably and all the way to completion.
+This one tool takes several steps to complete a given action. You implement these steps in a Temporal Workflow, which provides durability. This means that whenever your MCP tool is called, it kicks off the Temporal Workflow, and every step (API call, function) is executed reliably and all the way to completion.
 
-We use [FastMCP](https://github.com/jlowin/fastmcp) to implement the MCP Server and create tools using the decorator `@mcp.tool`.
+This recipe uses [FastMCP](https://github.com/PrefectHQ/fastmcp) to implement the MCP Server and create tools using the decorator `@mcp.tool`.
 
 > [!NOTE]
 > External API calls are made within Temporal Activities. This ensures that network requests are retried appropriately and failures are handled.
 
 This recipe highlights the following key design decisions:
 - **Separation of concerns**: MCP tools act as thin wrappers that start Temporal Workflows. All business logic lives in Workflows, ensuring durability and reliability.
-- **Durable Execution**: By moving multi-step operations into Temporal Workflows, we guarantee that operations complete even in the face of failures, network issues, or process restarts.
+- **Durable Execution**: By moving multi-step operations into Temporal Workflows, you guarantee that operations complete even in the face of failures, network issues, or process restarts.
 - **Activity-based external calls**: All external API calls (like NWS API requests) are made within Temporal Activities, which provides automatic retries and proper error handling.
 - **Retry policies**: Workflows use configurable retry policies to handle transient failures.
 
@@ -112,7 +112,7 @@ if __name__ == "__main__":
 
 ## Create the Workflows
 
-The Workflows contain the business logic for fetching weather data. They orchestrate multiple steps, including API calls and data formatting. By implementing this logic in Workflows, we ensure that operations complete reliably even if there are failures or interruptions.
+The Workflows contain the business logic for fetching weather data. They orchestrate multiple steps, including API calls and data formatting. By implementing this logic in Workflows, you ensure that operations complete reliably even if there are failures or interruptions.
 
 ### GetAlerts Workflow
 
@@ -239,7 +239,7 @@ class GetForecast:
 
 ## Create the Activity
 
-We create an Activity for making HTTP requests to the National Weather Service API. All external API calls happen within Activities, which provides automatic retries and proper error handling through Temporal's retry mechanisms.
+This recipe creates an Activity for making HTTP requests to the National Weather Service API. All external API calls happen within Activities, which provides automatic retries and proper error handling through Temporal's retry mechanisms.
 
 *File: activities/weather_activities.py*
 
@@ -311,7 +311,7 @@ if __name__ == "__main__":
 
 ## Configure Claude Desktop
 
-For this example, we are using Claude Desktop as the MCP Client. To use this MCP server with Claude Desktop, you need to configure it in your Claude Desktop configuration file. The config file tells Claude Desktop how to start the MCP server.
+This recipe uses Claude Desktop as the MCP Client. To use this MCP server with Claude Desktop, you need to configure it in your Claude Desktop configuration file. The config file tells Claude Desktop how to start the MCP server.
 
 *File: claude_desktop_config.json*
 
@@ -333,25 +333,7 @@ For this example, we are using Claude Desktop as the MCP Client. To use this MCP
 
 Replace `<full path to the directory containing the weather.py>` with the absolute path to the `hello_world_durable_mcp_server` directory.
 
-## Configuration
-
-This recipe uses Temporal's environment configuration system to connect to Temporal. By default, it connects to a local Temporal server. To use Temporal Cloud:
-
-1. Set the `TEMPORAL_PROFILE` environment variable to use the cloud profile:
-   ```bash
-   export TEMPORAL_PROFILE=cloud
-   ```
-
-2. Configure the cloud profile using the Temporal CLI:
-   ```bash
-   temporal config set --profile cloud --prop address --value "<your temporal cloud endpoint>"
-   temporal config set --profile cloud --prop namespace --value "<your temporal cloud namespace>"
-   temporal config set --profile cloud --prop api_key --value "<your temporal cloud api key>"
-   ```
-
-   For TLS certificate authentication instead of API key, refer to the [Temporal environment configuration documentation](https://docs.temporal.io/develop/environment-configuration) for details.
-
-## Running the MCP server
+## Run the MCP server
 
 1. Install dependencies:
    ```bash
@@ -381,3 +363,34 @@ You can now ask Claude something like `What is the weather like in San Francisco
 > The National Weather Service API only supports US locations. Asking about weather in non-US locations (e.g., "What is the weather in London?") will result in a 404 error from the API. 
 
 After tool execution, Claude Desktop will send the result over to the LLM (with other context) for human formatting, and then returns that result to the user. You can see these and other MCP-related actions in the `mcp_server.log`.
+
+## Connect to Temporal Cloud
+
+This recipe connects to Temporal using [environment configuration](https://docs.temporal.io/develop/environment-configuration). With nothing configured, the Worker and the MCP server connect to a local Temporal Service at `localhost:7233`.
+
+To run it against Temporal Cloud, save your connection details as a profile with the Temporal CLI:
+
+```bash
+temporal config set --profile cloud --prop address --value "<your Temporal Cloud endpoint>"
+temporal config set --profile cloud --prop namespace --value "<your Namespace>"
+temporal config set --profile cloud --prop api_key --value "<your API key>"
+```
+
+Select the profile in the terminal where you start the Worker, and check that it connects:
+
+```bash
+export TEMPORAL_PROFILE=cloud
+temporal workflow count
+```
+
+Claude Desktop starts the MCP server itself, so the server doesn't see that `export`. Set the profile in the server's entry in your Claude Desktop config instead:
+
+```json
+"weather": {
+  "command": "uv",
+  "args": ["--directory", "<full path to the directory containing the weather.py>", "run", "mcp_servers/weather.py"],
+  "env": { "TEMPORAL_PROFILE": "cloud" }
+}
+```
+
+To authenticate with mTLS certificates instead of an API key, see [environment configuration](https://docs.temporal.io/develop/environment-configuration).

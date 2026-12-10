@@ -6,7 +6,7 @@ priority: 400
 
 # Claim check pattern with Temporal
 
-This recipe demonstrates how to use the Claim Check pattern to offload data from Temporal Server's Event History to external storage. This can be useful in conversational AI applications that include the full conversation history with each LLM call, creating large Event History that can exceed server size limits.
+This recipe demonstrates how to use the Claim Check pattern to offload data from Temporal Service's Event History to external storage. This can be useful in conversational AI applications that include the full conversation history with each LLM call, creating large Event History that can exceed server size limits.
 
 This recipe includes:
 
@@ -23,7 +23,7 @@ Use the built-in feature first if S3 (or a self-hosted equivalent) is a good fit
 
 ## How the Claim Check pattern works
 
-Each Temporal Workflow has an associated Event History that is stored in Temporal Server and used to provide durable execution. When using the Claim Check pattern, we store the payload content of the Event in a separate storage system, then store a reference to that storage in the Temporal Event History instead.
+Each Temporal Workflow has an associated Event History that is stored in Temporal Service and used to provide durable execution. When using the Claim Check pattern, you store the payload content of the Event in a separate storage system, then store a reference to that storage in the Temporal Event History instead.
 
 The Claim Check Recipe implements a `PayloadCodec` that:
 
@@ -230,13 +230,13 @@ class ClaimCheckCodec(PayloadCodec):
 - Where configured: `ClaimCheckCodec(max_inline_bytes=20 * 1024)` in `codec/claim_check.py`
 - Change by passing a different `max_inline_bytes` when constructing `ClaimCheckCodec`
 
-### Choosing the right threshold
+### Choose the right threshold
 
 The `max_inline_bytes` threshold controls which payloads are offloaded to S3 and which stay inline in Event History. Here is how to choose the right value for your use case.
 
 #### Temporal Service size limits
 
-Temporal enforces size limits at several levels ([self-hosted defaults](https://docs.temporal.io/self-hosted-guide/defaults), [Temporal Cloud limits](https://docs.temporal.io/cloud/limits)):
+Temporal enforces size limits at several levels ([self-hosted defaults](https://docs.temporal.io/self-hosted-guide/defaults), [Temporal Cloud limits](https://docs.temporal.io/evaluate/cloud/limits)):
 
 | Limit | Warning | Error / Termination |
 |-------|---------|---------------------|
@@ -478,7 +478,7 @@ class AiRagWorkflow:
 ```
 <!--SNIPEND-->
 
-## Running
+## Run the recipe
 
 ### Prerequisites
 
@@ -549,6 +549,27 @@ uv run start_workflow.py
 ### Toggle Claim Check (optional)
 
 To demonstrate payload size failures without claim check, you can disable it in your local wiring (e.g., omit the plugin/codec) and re-run. With claim check disabled, large payloads may exceed Temporal's default payload size limits and fail.
+
+## Connect to Temporal Cloud
+
+This recipe connects to Temporal using [environment configuration](https://docs.temporal.io/develop/environment-configuration). With nothing configured, it connects to a local Temporal Service at `localhost:7233`.
+
+To run it against Temporal Cloud, save your connection details as a profile with the Temporal CLI:
+
+```bash
+temporal config set --profile cloud --prop address --value "<your Temporal Cloud endpoint>"
+temporal config set --profile cloud --prop namespace --value "<your Namespace>"
+temporal config set --profile cloud --prop api_key --value "<your API key>"
+```
+
+Select the profile in each terminal you use for the recipe, and check that it connects:
+
+```bash
+export TEMPORAL_PROFILE=cloud
+temporal workflow count
+```
+
+To authenticate with mTLS certificates instead of an API key, see [environment configuration](https://docs.temporal.io/develop/environment-configuration).
 
 ## Codec server for Web UI
 
@@ -693,7 +714,7 @@ if __name__ == "__main__":
 ```
 <!--SNIPEND-->
 
-### Running the codec server
+### Run the codec server
 
 ```bash
 uv run codec/codec_server.py

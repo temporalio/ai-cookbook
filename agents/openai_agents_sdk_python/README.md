@@ -6,7 +6,7 @@ priority: 750
 
 # Durable agent with tools using the OpenAI Agents SDK
 
-In this example, we show you how to build a durable agent using the [OpenAI Agents SDK Integration for Temporal](https://github.com/temporalio/sdk-python/tree/main/temporalio/contrib/openai_agents). The AI agent we build will have access to [tools](https://github.com/temporalio/sdk-python/tree/main/temporalio/contrib/openai_agents#tool-calling) (Temporal Activities) to answer user questions. The agent can determine which tools to use based on the user's input and execute them as needed.
+This recipe shows how to build a durable agent using the [OpenAI Agents SDK integration for Temporal](https://docs.temporal.io/develop/python/integrations/openai-agents). The agent has access to tools (Temporal Activities) to answer user questions. The agent can determine which tools to use based on the user's input and execute them as needed.
 
 This recipe highlights key implementation patterns:
 
@@ -18,9 +18,11 @@ This recipe highlights key implementation patterns:
 - **Durable execution**: The agent's state and execution are managed by Temporal, providing reliability and observability
 - **Plugin configuration**: Uses the `OpenAIAgentsPlugin` to configure Temporal for OpenAI Agents SDK integration
 
+The integration ships as the [`temporalio-openai-agents`](https://pypi.org/project/temporalio-openai-agents/) package, which requires Python 3.11 or later. Import it from `temporalio.openai_agents`. Earlier releases shipped inside the `temporalio` package as `temporalio.contrib.openai_agents`; those imports still forward to the new package, but new code should use `temporalio.openai_agents`.
+
 ## Create the Activity
 
-We create Activities that serve as tools for the agent. These Activities can perform tasks like getting weather information or performing calculations.
+This recipe creates Activities that serve as tools for the agent. These Activities can perform tasks like getting weather information or performing calculations.
 
 *File: activities/tools.py*
 
@@ -53,7 +55,7 @@ async def calculate_circle_area(radius: float) -> float:
 
 ## Create the Workflow
 
-The Workflow creates an agent with specific instructions and tools. The agent can then process user input and decide which tools to use to answer questions. Since LLM invocation is an external API call, this typically would happen in a Temporal Activity. However, because of the Temporal integration with the OpenAI Agents SDK, this is handled for us and we do not need to implement the Activity ourselves.
+The Workflow creates an agent with specific instructions and tools. The agent can then process user input and decide which tools to use to answer questions. Since LLM invocation is an external API call, this typically would happen in a Temporal Activity. However, because of the Temporal integration with the OpenAI Agents SDK, the integration handles this, so you do not need to implement the Activity.
 
 *File: workflows/hello_world_workflow.py*
 
@@ -63,7 +65,7 @@ from datetime import timedelta
 
 from agents import Agent, Runner
 from temporalio import workflow
-from temporalio.contrib import openai_agents
+from temporalio.openai_agents.workflow import activity_as_tool
 
 from activities.tools import calculate_circle_area, get_weather
 
@@ -77,11 +79,11 @@ class HelloWorldAgent:
             instructions="You are a helpful assistant that determines what tool to use based on the user's question.",
             # Tools for the agent to use that are defined as activities
             tools=[
-                openai_agents.workflow.activity_as_tool(
+                activity_as_tool(
                     get_weather, 
                     start_to_close_timeout=timedelta(seconds=10)
                 ),
-                openai_agents.workflow.activity_as_tool(
+                activity_as_tool(
                     calculate_circle_area, 
                     start_to_close_timeout=timedelta(seconds=10)
                 )
@@ -97,7 +99,8 @@ class HelloWorldAgent:
 ## Create the Worker
 
 Create the process for executing Activities and Workflows.
-We configure the Temporal client with the `OpenAIAgentsPlugin` to enable OpenAI Agents SDK integration.
+You configure the Temporal client with the `OpenAIAgentsPlugin` to enable OpenAI Agents SDK integration.
+`ModelActivityParameters` sets the options for the Activities that call the model. Model Activities heartbeat with a 10-second heartbeat timeout by default; pass `heartbeat_timeout=None` to turn this off.
 
 *File: worker.py*
 
@@ -107,7 +110,8 @@ import asyncio
 from datetime import timedelta
 
 from temporalio.client import Client
-from temporalio.contrib.openai_agents import ModelActivityParameters, OpenAIAgentsPlugin
+from temporalio.envconfig import ClientConfig
+from temporalio.openai_agents import ModelActivityParameters, OpenAIAgentsPlugin
 from temporalio.worker import Worker
 
 from activities.tools import calculate_circle_area, get_weather
@@ -116,8 +120,10 @@ from workflows.hello_world_workflow import HelloWorldAgent
 
 async def worker_main():
     # Use the plugin to configure Temporal for use with OpenAI Agents SDK
+    config = ClientConfig.load_client_connect_config()
+    config.setdefault("target_host", "localhost:7233")
     client = await Client.connect(
-        "localhost:7233",
+        **config,
         plugins=[
             OpenAIAgentsPlugin(
                 model_params=ModelActivityParameters(
@@ -154,14 +160,17 @@ import asyncio
 
 from temporalio.client import Client
 from temporalio.common import WorkflowIDConflictPolicy
-from temporalio.contrib.openai_agents import OpenAIAgentsPlugin
+from temporalio.envconfig import ClientConfig
+from temporalio.openai_agents import OpenAIAgentsPlugin
 
 from workflows.hello_world_workflow import HelloWorldAgent
 
 
 async def main():
+    config = ClientConfig.load_client_connect_config()
+    config.setdefault("target_host", "localhost:7233")
     client = await Client.connect(
-        "localhost:7233",
+        **config,
         # Use the plugin to configure Temporal for use with OpenAI Agents SDK
         plugins=[OpenAIAgentsPlugin()],
     )
@@ -191,7 +200,7 @@ if __name__ == "__main__":
 ```
 <!--SNIPEND-->
 
-## Running
+## Run the recipe
 
 Start the Temporal Dev Server:
 
@@ -226,3 +235,24 @@ Try asking the agent questions like:
 - "What's the weather in Tokyo and calculate the area of a circle with radius 3"
 
 The agent will determine which tools to use and provide responses based on the available tools. Use the [OpenAI Traces dashboard](https://platform.openai.com/traces) to visualize and monitor your Workflows and tool calling.
+
+## Connect to Temporal Cloud
+
+This recipe connects to Temporal using [environment configuration](https://docs.temporal.io/develop/environment-configuration). With nothing configured, it connects to a local Temporal Service at `localhost:7233`.
+
+To run it against Temporal Cloud, save your connection details as a profile with the Temporal CLI:
+
+```bash
+temporal config set --profile cloud --prop address --value "<your Temporal Cloud endpoint>"
+temporal config set --profile cloud --prop namespace --value "<your Namespace>"
+temporal config set --profile cloud --prop api_key --value "<your API key>"
+```
+
+Select the profile in each terminal you use for the recipe, and check that it connects:
+
+```bash
+export TEMPORAL_PROFILE=cloud
+temporal workflow count
+```
+
+To authenticate with mTLS certificates instead of an API key, see [environment configuration](https://docs.temporal.io/develop/environment-configuration).
