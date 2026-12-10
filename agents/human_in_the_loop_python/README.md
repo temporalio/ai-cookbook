@@ -23,7 +23,7 @@ Key features:
 ## Prerequisites
 
 - Python 3.10+
-- Temporal server running locally
+- Temporal Service running locally
 - OpenAI API key
 
 ## Setup
@@ -43,7 +43,7 @@ export OPENAI_API_KEY='your-api-key-here'
 temporal server start-dev
 ```
 
-## Running
+## Run the recipe
 
 ### Start the Worker
 
@@ -79,6 +79,27 @@ uv run send_approval.py <workflow-id> <request-id> reject "Too risky"
 
 To test timeout behavior, don't send any approval signal. After 5 minutes (default), the Workflow will automatically complete with a timeout result.
 
+## Connect to Temporal Cloud
+
+This recipe connects to Temporal using [environment configuration](https://docs.temporal.io/develop/environment-configuration). With nothing configured, it connects to a local Temporal Service at `localhost:7233`.
+
+To run it against Temporal Cloud, save your connection details as a profile with the Temporal CLI:
+
+```bash
+temporal config set --profile cloud --prop address --value "<your Temporal Cloud endpoint>"
+temporal config set --profile cloud --prop namespace --value "<your Namespace>"
+temporal config set --profile cloud --prop api_key --value "<your API key>"
+```
+
+Select the profile in each terminal you use for the recipe, and check that it connects:
+
+```bash
+export TEMPORAL_PROFILE=cloud
+temporal workflow count
+```
+
+To authenticate with mTLS certificates instead of an API key, see [environment configuration](https://docs.temporal.io/develop/environment-configuration).
+
 ## Architecture
 
 - **Models** (`models/models.py`): Data structures for workflow input, approval requests and decisions
@@ -100,7 +121,7 @@ To test timeout behavior, don't send any approval signal. After 5 minutes (defau
 
 We use a Temporal Signal to inject information from the human into the waiting Workflow. The Signal is delivered from some UI (in this case the `send_approval.py` script) that uses a Temporal client to deliver the data.
 
-<img src="_assets/temporal_signal_handling.png">
+<img src="_assets/temporal_signal_handling.png" alt="Diagram of a Temporal Client in a UI invoking a Signal handler, which writes to application state variables that the Workflow main loop waits on">
 
 Within the agent implementation there are three main elements to the solution.
 

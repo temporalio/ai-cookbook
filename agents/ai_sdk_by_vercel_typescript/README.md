@@ -6,11 +6,11 @@ priority: 980
 
 # Durable agent with tools using the AI SDK by Vercel
 
-In this example, we show you how to build a durable agent using the [AI SDK by Vercel](https://docs.temporal.io/develop/typescript/integrations/ai-sdk#provide-your-durable-agent-with-tools). The agent calls tools backed by Temporal Activities to answer user questions, and it can determine which tools to use based on the input it receives.
+This recipe shows how to build a durable agent using the [AI SDK by Vercel](https://docs.temporal.io/develop/typescript/integrations/ai-sdk#provide-your-durable-agent-with-tools). The agent calls tools backed by Temporal Activities to answer user questions, and it can determine which tools to use based on the input it receives.
 
 This recipe highlights key implementation patterns:
 
-- **AI SDK client integration**: The Workflow uses `generateText` from `ai` and `temporalProvider` from `@temporalio/ai-sdk/workflow`. This automatically wraps the LLM invocation as an Activity, so it's retried and tracked like any other durable step. `temporalProvider` is configured for `gpt-4o-mini` here, but you can point it at any model the AI SDK supports.
+- **AI SDK client integration**: The Workflow uses `generateText` from `ai` and `temporalProvider` from `@temporalio/vercel-ai-sdk/workflow`. This automatically wraps the LLM invocation as an Activity, so it's retried and tracked like any other durable step. `temporalProvider` is configured for `gpt-4o-mini` here, but you can point it at any model the AI SDK supports.
 - **Tools-as-Activities**: `proxyActivities` wires the `getWeather` and `calculateAreaOfCircle` Activities into the Workflow so `toolsAgent` can offer tool schemas to the model, wait for results durably, and retry a tool call if it fails.
 
 Unlike some other Temporal AI integrations — for example, the OpenAI Agents SDK's `activity_as_tool` helper, which generates a tool schema from a Python function's type hints — the Vercel AI SDK's `tool()` has no equivalent auto-generation from a TypeScript function signature. Each tool's `inputSchema` is written by hand as a Zod schema.
@@ -88,7 +88,7 @@ The Workflow registers both Activities as tools with a Zod schema so the model c
 ```typescript
 import type * as activities from './activities';
 import { generateText, stepCountIs, tool } from 'ai';
-import { temporalProvider } from '@temporalio/ai-sdk/workflow';
+import { temporalProvider } from '@temporalio/vercel-ai-sdk/workflow';
 import { proxyActivities } from '@temporalio/workflow';
 import z from 'zod';
 
@@ -136,16 +136,18 @@ Create the process for executing Activities and Workflows. The Worker uses `AiSd
 <!--SNIPSTART:file src/worker.ts-->
 ```typescript
 import { NativeConnection, Worker } from '@temporalio/worker';
+import { loadClientConnectConfig } from '@temporalio/envconfig';
 import * as activities from './activities';
-import { AiSdkPlugin } from '@temporalio/ai-sdk';
+import { AiSdkPlugin } from '@temporalio/vercel-ai-sdk';
 import { openai } from '@ai-sdk/openai';
 
 async function run() {
-  const connection = await NativeConnection.connect({ address: 'localhost:7233' });
+  const config = loadClientConnectConfig();
+  const connection = await NativeConnection.connect(config.connectionOptions);
   const worker = await Worker.create({
     plugins: [new AiSdkPlugin({ modelProvider: openai })],
     connection,
-    namespace: 'default',
+    namespace: config.namespace,
     taskQueue: 'ai-sdk',
     workflowsPath: require.resolve('./workflows'),
     activities,
@@ -179,7 +181,7 @@ async function run() {
 
   const config = loadClientConnectConfig();
   const connection = await Connection.connect(config.connectionOptions);
-  const client = new Client({ connection });
+  const client = new Client({ connection, namespace: config.namespace });
 
   const handle = await client.workflow.start(toolsAgent, {
     taskQueue: 'ai-sdk',
@@ -198,7 +200,7 @@ run().catch((err) => {
 ```
 <!--SNIPEND-->
 
-## Running
+## Run the recipe
 
 Start the Temporal Dev Server:
 ```bash
@@ -236,3 +238,24 @@ Try asking the agent questions like:
 - "What is the weather in Chicago and calculate the area of a circle with radius 3"
 
 The agent decides which tools to use. Open the [Temporal UI](http://localhost:8233) to see the `invokeModel`, `getWeather`, and `calculateAreaOfCircle` Activities recorded in the Event History.
+
+## Connect to Temporal Cloud
+
+This recipe connects to Temporal using [environment configuration](https://docs.temporal.io/develop/environment-configuration). With nothing configured, it connects to a local Temporal Service at `localhost:7233`.
+
+To run it against Temporal Cloud, save your connection details as a profile with the Temporal CLI:
+
+```bash
+temporal config set --profile cloud --prop address --value "<your Temporal Cloud endpoint>"
+temporal config set --profile cloud --prop namespace --value "<your Namespace>"
+temporal config set --profile cloud --prop api_key --value "<your API key>"
+```
+
+Select the profile in each terminal you use for the recipe, and check that it connects:
+
+```bash
+export TEMPORAL_PROFILE=cloud
+temporal workflow count
+```
+
+To authenticate with mTLS certificates instead of an API key, see [environment configuration](https://docs.temporal.io/develop/environment-configuration).
