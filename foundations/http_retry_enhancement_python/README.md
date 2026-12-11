@@ -189,6 +189,7 @@ from dataclasses import dataclass
 from openai import APIStatusError, AsyncOpenAI
 from openai.types.responses import Response
 from temporalio import activity
+
 from util.translate_http_errors import http_response_to_application_error
 
 

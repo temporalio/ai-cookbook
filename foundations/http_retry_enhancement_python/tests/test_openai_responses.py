@@ -3,9 +3,10 @@ from datetime import timedelta
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
-from activities.openai_responses import OpenAIResponsesRequest, create
 from openai import APIStatusError
 from temporalio.exceptions import ApplicationError
+
+from activities.openai_responses import OpenAIResponsesRequest, create
 
 
 @pytest.mark.parametrize("rate_limited", [False, True], ids=["success", "rate-limit"])
