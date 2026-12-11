@@ -1,10 +1,12 @@
-"""Tests for activities/ai_claim_check.py — _split_text and ingest_document."""
+"""Tests for activities/ai_claim_check.py — _split_text, ingest_document, and rag_answer."""
+
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from temporalio.testing import ActivityEnvironment
 
-from activities.ai_claim_check import _split_text, ingest_document
-from shared.models import IngestRequest
+from activities.ai_claim_check import _split_text, ingest_document, rag_answer
+from shared.models import IngestRequest, IngestResult, RagRequest
 
 
 class TestSplitText:
@@ -67,3 +69,45 @@ class TestIngestDocument:
         )
         with pytest.raises(ValueError, match="Unsupported MIME type"):
             await env.run(ingest_document, req)
+
+
+class TestRagAnswerClosesClient:
+    @staticmethod
+    def _mock_client() -> MagicMock:
+        client = MagicMock()
+        client.chat.completions.create = AsyncMock()
+        client.close = AsyncMock()
+        return client
+
+    @staticmethod
+    def _args() -> tuple[RagRequest, IngestResult]:
+        req = RagRequest(question="What is Temporal?", top_k=1)
+        ingest_result = IngestResult(
+            chunk_texts=["Temporal is a durable execution platform.", "Unrelated text."],
+            metadata={},
+        )
+        return req, ingest_result
+
+    @pytest.mark.asyncio
+    async def test_closes_client_on_success(self):
+        client = self._mock_client()
+        message = MagicMock()
+        message.message.content = " An answer. "
+        client.chat.completions.create.return_value = MagicMock(choices=[message])
+
+        with patch("openai.AsyncOpenAI", return_value=client):
+            result = await ActivityEnvironment().run(rag_answer, *self._args())
+
+        assert result.answer == "An answer."
+        client.close.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_closes_client_on_error(self):
+        client = self._mock_client()
+        client.chat.completions.create.side_effect = RuntimeError("boom")
+
+        with patch("openai.AsyncOpenAI", return_value=client):
+            with pytest.raises(RuntimeError, match="boom"):
+                await ActivityEnvironment().run(rag_answer, *self._args())
+
+        client.close.assert_awaited_once()
