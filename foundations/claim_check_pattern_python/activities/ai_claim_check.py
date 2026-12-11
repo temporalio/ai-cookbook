@@ -45,31 +45,34 @@ async def rag_answer(req: RagRequest, ingest_result: IngestResult) -> RagAnswer:
     
     client = AsyncOpenAI(max_retries=0)
 
-    # Lexical retrieval using BM25 over chunk texts
-    # Simple whitespace tokenization
-    tokenized_corpus: List[List[str]] = [chunk.split() for chunk in ingest_result.chunk_texts]
-    bm25 = BM25Okapi(tokenized_corpus)
-    tokenized_query = req.question.split()
-    scores = bm25.get_scores(tokenized_query)
+    try:
+        # Lexical retrieval using BM25 over chunk texts
+        # Simple whitespace tokenization
+        tokenized_corpus: List[List[str]] = [chunk.split() for chunk in ingest_result.chunk_texts]
+        bm25 = BM25Okapi(tokenized_corpus)
+        tokenized_query = req.question.split()
+        scores = bm25.get_scores(tokenized_query)
 
-    # Get top-k indices by score
-    top_indices = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[: max(1, req.top_k)]
-    contexts = [ingest_result.chunk_texts[i] for i in top_indices]
-    sources = [{"chunk_index": i, "score": float(scores[i])} for i in top_indices]
+        # Get top-k indices by score
+        top_indices = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[: max(1, req.top_k)]
+        contexts = [ingest_result.chunk_texts[i] for i in top_indices]
+        sources = [{"chunk_index": i, "score": float(scores[i])} for i in top_indices]
 
-    prompt = (
-        "Use the provided context chunks to answer the question.\n\n"
-        f"Question: {req.question}\n\n"
-        "Context:\n" + "\n---\n".join(contexts) + "\n\nAnswer:"
-    )
+        prompt = (
+            "Use the provided context chunks to answer the question.\n\n"
+            f"Question: {req.question}\n\n"
+            "Context:\n" + "\n---\n".join(contexts) + "\n\nAnswer:"
+        )
 
-    chat = await client.chat.completions.create(
-        model=req.generation_model,
-        messages=[{"role": "user", "content": prompt}],
-        temperature=0.2,
-    )
-    answer = chat.choices[0].message.content.strip()
+        chat = await client.chat.completions.create(
+            model=req.generation_model,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.2,
+        )
+        answer = chat.choices[0].message.content.strip()
 
-    return RagAnswer(answer=answer, sources=sources)
+        return RagAnswer(answer=answer, sources=sources)
+    finally:
+        await client.close()
 
 

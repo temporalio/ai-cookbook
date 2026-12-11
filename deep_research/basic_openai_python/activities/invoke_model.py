@@ -67,30 +67,34 @@ class InvokeModelResponse(BaseModel, Generic[T]):
 async def invoke_model(request: InvokeModelRequest[T]) -> InvokeModelResponse[T]:
     client = AsyncOpenAI(max_retries=0)
 
-    kwargs: dict[str, Any] = {
-        "model": request.model,
-        "instructions": request.instructions,
-        "input": request.input,
-    }
+    try:
+        kwargs: dict[str, Any] = {
+            "model": request.model,
+            "instructions": request.instructions,
+            "input": request.input,
+        }
 
-    if request.response_format:
-        kwargs["text_format"] = request.response_format
+        if request.response_format:
+            kwargs["text_format"] = request.response_format
 
-    if request.tools:
-        kwargs["tools"] = request.tools
+        if request.tools:
+            kwargs["tools"] = request.tools
 
-    # Use responses API consistently
-    resp = await client.responses.parse(**kwargs)
+        # Use responses API consistently
+        resp = await client.responses.parse(**kwargs)
 
-    if request.response_format:
-        # Convert structured response to dict for managed serialization.
-        # This allows us to reconstruct the original response type while maintaining type safety.
-        parsed_model = cast(BaseModel, resp.output_parsed)
-        return InvokeModelResponse(
-            response_model=parsed_model.model_dump(),
-            response_format=request.response_format,
-        )
-    else:
-        return InvokeModelResponse(
-            response_model=resp.output_text, response_format=None
-        )
+        if request.response_format:
+            # Convert structured response to dict for managed serialization.
+            # This allows us to reconstruct the original response type while maintaining type safety.
+            parsed_model = cast(BaseModel, resp.output_parsed)
+            return InvokeModelResponse(
+                response_model=parsed_model.model_dump(),
+                response_format=request.response_format,
+            )
+        else:
+            return InvokeModelResponse(
+                response_model=resp.output_text, response_format=None
+            )
+    finally:
+        await client.close()
+
