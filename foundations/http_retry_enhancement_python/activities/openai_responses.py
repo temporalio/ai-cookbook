@@ -14,6 +14,7 @@ class OpenAIResponsesRequest:
     instructions: str
     input: str
 
+
 @activity.defn
 async def create(request: OpenAIResponsesRequest) -> Response:
     # Temporal best practice: Disable retry logic in OpenAI API client library.
@@ -29,3 +30,5 @@ async def create(request: OpenAIResponsesRequest) -> Response:
         return resp
     except APIStatusError as e:
         raise http_response_to_application_error(e.response) from e
+    finally:
+        await client.close()
