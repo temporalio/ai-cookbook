@@ -12,7 +12,7 @@ from activities.claude_responses import ClaudeResponsesRequest, create
 
 def _request() -> ClaudeResponsesRequest:
     return ClaudeResponsesRequest(
-        model="claude-sonnet-4-5-20250929",
+        model="claude-sonnet-5-5",
         system="You are helpful.",
         messages=[{"role": "user", "content": "Hello"}],
         tools=[],

@@ -69,7 +69,7 @@ class AgentWorkflow:
             result = await workflow.execute_activity(
                 claude_responses.create,
                 claude_responses.ClaudeResponsesRequest(
-                    model="claude-sonnet-4-5-20250929",
+                    model="claude-sonnet-5-5",
                     system=tool_helpers.HELPFUL_AGENT_SYSTEM_INSTRUCTIONS,
                     messages=messages,
                     tools=get_tools(),
@@ -89,6 +89,17 @@ class AgentWorkflow:
                 for block in result.content:
                     if block.type == "text":
                         assistant_content.append({"type": "text", "text": block.text})
+                    elif block.type == "thinking":
+                        assistant_content.append({
+                            "type": "thinking",
+                            "thinking": block.thinking,
+                            "signature": block.signature,
+                        })
+                    elif block.type == "redacted_thinking":
+                        assistant_content.append({
+                            "type": "redacted_thinking",
+                            "data": block.data,
+                        })
                     elif block.type == "tool_use":
                         print(f"[Agent] Calling tool: {block.name}")
                         assistant_content.append({
